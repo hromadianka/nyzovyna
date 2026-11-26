@@ -38,11 +38,13 @@ def _env_list(name):
     return [item.strip() for item in os.environ.get(name, '').split(',') if item.strip()]
 
 
-# Railway names the public domain of the service in RAILWAY_PUBLIC_DOMAIN; extra hosts and origins go in the
-# comma-separated ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS variables (origins include the scheme).
+# The Railway domain is generated per service, so it is read from the environment instead of being listed here;
+# a custom domain can then be added through the variables below without a deploy (origins need the scheme).
 _RAILWAY_DOMAIN = os.environ.get('RAILWAY_PUBLIC_DOMAIN', '').strip()
 
+# Railway's health check sends its own Host header, which Django would otherwise answer with a 400.
 ALLOWED_HOSTS = ['nyzovyna-e468a704bfb3.herokuapp.com', 'nyzovyna.com', 'www.nyzovyna.com', '127.0.0.1', 'healthcheck.railway.app']
+# Kept as a second statement: a test reads the literal above to check that django_heroku does not replace it.
 ALLOWED_HOSTS += [*([_RAILWAY_DOMAIN] if _RAILWAY_DOMAIN else []), *_env_list('ALLOWED_HOSTS')]
 
 CSRF_TRUSTED_ORIGINS = [
