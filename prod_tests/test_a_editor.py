@@ -39,6 +39,39 @@ class EditorImageUploadTests(Base):
         self.assertIn('extraPlugins: [csrfUploadAdapter]', html)
         self.assertNotIn('ckfinder', html)
 
+    def test_uploaded_image_reaches_the_storage_whole(self):
+        from io import BytesIO
+        from django.contrib.auth.models import User
+        from django.core.files.storage import Storage
+        from PIL import Image
+
+        class ReadsLikeCloudinary(Storage):
+            """cloudinary.uploader sends what is left to read in the file object; it never rewinds it."""
+            def __init__(self):
+                self.saved = {}
+
+            def _save(self, name, content):
+                self.saved[name] = content.read()
+                return name
+
+            def exists(self, name):
+                return False
+
+            def url(self, name):
+                return f'/media/{name}'
+
+        webp = BytesIO()
+        Image.new('RGB', (4, 4), (30, 200, 30)).save(webp, 'WEBP')
+        User.objects.create_user('staff', password=self.password, is_staff=True)
+        self.client.login(username='staff', password=self.password)
+        for name, content in (('pic.png', png().read()), ('pic.webp', webp.getvalue())):
+            with self.subTest(file=name):
+                storage = ReadsLikeCloudinary()
+                with mock.patch('ckeditor_uploader.views.storage', storage):
+                    response = self.client.post('/ckeditor/upload/', {'upload': SimpleUploadedFile(name, content)})
+                self.assertEqual(response.status_code, 200, response.content[:200])
+                self.assertEqual(list(storage.saved.values()), [content], 'one file, stored whole, and no thumbnail')
+
 
 class EditorAuthTests(Base):
     def setUp(self):
