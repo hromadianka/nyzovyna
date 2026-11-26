@@ -82,6 +82,14 @@ class HostAndOriginTests(SimpleTestCase):
         self.assertIn('healthcheck.railway.app', settings_with_env().ALLOWED_HOSTS)
 
 
+class CloudinaryAccountTests(SimpleTestCase):
+    """Moving to another Cloudinary account must take a change of variables, not a deploy."""
+
+    def test_cloud_name_comes_from_the_environment(self):
+        module = settings_with_env(CLOUDINARY_CLOUD_NAME='some-cloud')
+        self.assertEqual(module.CLOUDINARY_STORAGE['CLOUD_NAME'], 'some-cloud')
+
+
 class ProductionLoggingTests(SimpleTestCase):
     def emit(self, logger_name, level):
         import contextlib

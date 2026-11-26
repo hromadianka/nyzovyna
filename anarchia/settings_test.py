@@ -5,7 +5,7 @@ for key, value in {
     'DATABASE_URL': 'postgres://x:x@localhost/x',
     'DATABASE_NAME': 'x', 'DATABASE_USER': 'x', 'DATABASE_PASSWORD': 'x', 'DATABASE_HOST': 'x', 'CLOUDINARY_SECRET': 'x',
     'SECRET_KEY': 'test-only-secret-key-' + 'k8Zq3Vx9Lm2Pw7Rt5Yb1Nc4Hd6Jf0Sg' * 2,
-    'CLOUDINARY_API_KEY': 'x', 'RECAPTCHA_PUBLIC_KEY': 'x', 'RECAPTCHA_PRIVATE_KEY': 'x',
+    'CLOUDINARY_CLOUD_NAME': 'x', 'CLOUDINARY_API_KEY': 'x', 'RECAPTCHA_PUBLIC_KEY': 'x', 'RECAPTCHA_PRIVATE_KEY': 'x',
 }.items():
     os.environ.setdefault(key, value)
 
