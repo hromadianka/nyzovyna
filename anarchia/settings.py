@@ -34,7 +34,26 @@ SECRET_KEY = os.environ['SECRET_KEY']
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
-ALLOWED_HOSTS = ['nyzovyna-e468a704bfb3.herokuapp.com', 'nyzovyna.com', 'www.nyzovyna.com', '127.0.0.1']
+def _env_list(name):
+    return [item.strip() for item in os.environ.get(name, '').split(',') if item.strip()]
+
+
+# Railway names the public domain of the service in RAILWAY_PUBLIC_DOMAIN; extra hosts and origins go in the
+# comma-separated ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS variables (origins include the scheme).
+_RAILWAY_DOMAIN = os.environ.get('RAILWAY_PUBLIC_DOMAIN', '').strip()
+
+ALLOWED_HOSTS = [
+    'nyzovyna-e468a704bfb3.herokuapp.com', 'nyzovyna.com', 'www.nyzovyna.com', '127.0.0.1',
+    'healthcheck.railway.app',
+    *([_RAILWAY_DOMAIN] if _RAILWAY_DOMAIN else []),
+    *_env_list('ALLOWED_HOSTS'),
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    'https://nyzovyna.com', 'https://www.nyzovyna.com',
+    *([f'https://{_RAILWAY_DOMAIN}'] if _RAILWAY_DOMAIN else []),
+    *_env_list('CSRF_TRUSTED_ORIGINS'),
+]
 
 
 # Application definition

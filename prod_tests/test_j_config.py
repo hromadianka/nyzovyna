@@ -58,6 +58,30 @@ class DatabaseTlsTests(SimpleTestCase):
         self.assertTrue(settings_with_env().DATABASES['default'].get('CONN_HEALTH_CHECKS'))
 
 
+class HostAndOriginTests(SimpleTestCase):
+    """The service answers on its Railway domain and accepts logins and forms posted from it."""
+
+    def test_default_hosts_and_origins_are_the_production_site(self):
+        module = settings_with_env(RAILWAY_PUBLIC_DOMAIN='', ALLOWED_HOSTS='', CSRF_TRUSTED_ORIGINS='')
+        self.assertIn('nyzovyna.com', module.ALLOWED_HOSTS)
+        self.assertEqual(module.CSRF_TRUSTED_ORIGINS, ['https://nyzovyna.com', 'https://www.nyzovyna.com'])
+
+    def test_railway_public_domain_is_allowed_as_host_and_origin(self):
+        module = settings_with_env(RAILWAY_PUBLIC_DOMAIN='nyz-production.up.railway.app')
+        self.assertIn('nyz-production.up.railway.app', module.ALLOWED_HOSTS)
+        self.assertIn('https://nyz-production.up.railway.app', module.CSRF_TRUSTED_ORIGINS)
+
+    def test_extra_hosts_and_origins_come_from_comma_separated_variables(self):
+        module = settings_with_env(ALLOWED_HOSTS='a.example, b.example,', CSRF_TRUSTED_ORIGINS='https://a.example')
+        self.assertIn('a.example', module.ALLOWED_HOSTS)
+        self.assertIn('b.example', module.ALLOWED_HOSTS)
+        self.assertNotIn('', module.ALLOWED_HOSTS)
+        self.assertIn('https://a.example', module.CSRF_TRUSTED_ORIGINS)
+
+    def test_railway_healthcheck_host_is_allowed(self):
+        self.assertIn('healthcheck.railway.app', settings_with_env().ALLOWED_HOSTS)
+
+
 class ProductionLoggingTests(SimpleTestCase):
     def emit(self, logger_name, level):
         import contextlib
