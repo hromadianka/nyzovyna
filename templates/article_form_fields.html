@@ -1,3 +1,4 @@
+{% load app_tags %}
 {# Shared fields of the publish and edit article forms; `article` is None on the publish form. #}
 <fieldset class="form-group">
     <legend>Основне</legend>
@@ -29,7 +30,7 @@
 <fieldset class="form-group">
     <legend>Обкладинка</legend>
     <div class="cover-field">
-        {% if article.image %}<img class="cover-thumb" src="{{ article.image_url }}" alt="Поточна обкладинка">{% endif %}
+        {% if article.image %}<img class="cover-thumb" src="{{ article.image|sized:'thumb' }}" alt="Поточна обкладинка">{% endif %}
         <div class="field">
             <input type="file" name="article_image" accept="image/*" />
             <span class="field-hint">JPG, PNG, GIF або WEBP, до 5 МБ.{% if article.image %} Нове зображення замінить поточне.{% endif %}</span>

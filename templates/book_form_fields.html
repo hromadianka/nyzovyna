@@ -1,3 +1,4 @@
+{% load app_tags %}
 {# Shared fields of the create and edit book forms; `book` is None on the create form. #}
 <fieldset class="form-group">
     <legend>Основне</legend>
@@ -24,7 +25,7 @@
 <fieldset class="form-group">
     <legend>Обкладинка</legend>
     <div class="cover-field">
-        {% if book.cover %}<img class="cover-thumb cover-thumb--portrait" src="{{ book.cover_url }}" alt="Поточна обкладинка">{% endif %}
+        {% if book.cover %}<img class="cover-thumb cover-thumb--portrait" src="{{ book.cover|sized:'book_thumb' }}" alt="Поточна обкладинка">{% endif %}
         <div class="field">
             <input type="file" name="cover" accept="image/*" />
             <span class="field-hint">Вертикальне зображення, JPG, PNG, GIF або WEBP, до 5 МБ.{% if book.cover %} Нове зображення замінить поточне.{% endif %}</span>

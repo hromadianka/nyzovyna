@@ -1,9 +1,15 @@
 from django import template
 from django.utils.safestring import mark_safe
 
+from app.models import sized_image_url
 from app.sanitize import sanitize_html
 
 register = template.Library()
+
+
+@register.filter
+def sized(image, preset):
+    return sized_image_url(image, preset)
 
 def comment_depth(comment):
     depth = 0

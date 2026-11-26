@@ -7,7 +7,7 @@
 <p class="back-link"><a href="{% url 'books' %}">← {% trans "Бібліотека" %}</a></p>
 
 <article class="book-page" itemscope itemtype="https://schema.org/Book">
-    <img class="book-cover {% if not book.is_published %}unpublished{% endif %}" src="{{ book.cover_url }}" alt="{{ book.title }}" itemprop="image">
+    <img class="book-cover {% if not book.is_published %}unpublished{% endif %}" src="{{ book.cover|sized:'book' }}" alt="{{ book.title }}" itemprop="image">
 
     <div class="book-info">
         <h1 itemprop="name">{{ book.title }}</h1>

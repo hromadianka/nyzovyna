@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load app_tags %}
 
 {% block extra_head %}<script src="https://cdn.ckeditor.com/ckeditor5/39.0.1/classic/ckeditor.js"></script>{% endblock %}
 
@@ -28,7 +29,7 @@
 <ul class="admin-list">
     {% for book in books %}
     <li id="book-{{ book.slug }}">
-        <img class="admin-thumb admin-thumb--portrait" src="{{ book.cover_url }}" alt="">
+        <img class="admin-thumb admin-thumb--portrait" src="{{ book.cover|sized:'book_thumb' }}" alt="">
         <div class="admin-row-main">
             <a class="admin-row-title" href="{% url 'book' book.slug %}">{{ book.title }}</a>
             <span class="field-hint">{% if not book.is_published %}<span class="badge">чернетка</span> {% endif %}{{ book.book_author|default:"" }}{% if book.book_author %} · {% endif %}{{ book.get_language_display }}</span>

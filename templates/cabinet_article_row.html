@@ -1,5 +1,6 @@
+{% load app_tags %}
 <li id="article-{{ article.slug }}">
-    <img class="admin-thumb" src="{{ article.image_url }}" alt="">
+    <img class="admin-thumb" src="{{ article.image|sized:'thumb' }}" alt="">
     <div class="admin-row-main">
         <a class="admin-row-title" href="{% url 'article' article.slug %}">{{ article.name|striptags|truncatechars:110 }}</a>
         <span class="field-hint">

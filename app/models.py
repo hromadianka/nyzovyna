@@ -29,6 +29,31 @@ def safe_image_url(image):
         return f'{settings.STATIC_URL}{PLACEHOLDER_IMAGE}'
 
 
+# Twice the CSS box, so pictures stay sharp on high-density screens. Boxes that CSS fills with background-size: cover
+# only get a width limit: cropping here too would cut the picture twice. A fixed set keeps the number of derived
+# images Cloudinary has to generate (and bill) small.
+IMAGE_PRESETS = {
+    'card': 'c_limit,w_1000',
+    'hero': 'c_limit,w_1600',
+    'avatar': 'c_fill,g_auto,w_100,h_100',
+    'portrait': 'c_fill,g_auto,w_240,h_240',
+    'book': 'c_fill,g_auto,w_600,h_900',
+    'thumb': 'c_fill,g_auto,w_320,h_200',
+    'book_thumb': 'c_fill,g_auto,w_180,h_270',
+}
+CLOUDINARY_IMAGE_UPLOAD = '/image/upload/'
+
+
+def sized_image_url(image, preset):
+    """A list page must not download full-size originals. Cloudinary resizes on request when the transformation sits
+    between upload/ and the version; q_auto and f_auto go last, as its docs advise. Other URLs cannot be resized."""
+    transformation = IMAGE_PRESETS[preset]
+    url = safe_image_url(image)
+    if '//res.cloudinary.com/' not in url or CLOUDINARY_IMAGE_UPLOAD not in url:
+        return url
+    return url.replace(CLOUDINARY_IMAGE_UPLOAD, f'{CLOUDINARY_IMAGE_UPLOAD}{transformation}/q_auto/f_auto/', 1)
+
+
 
 def save_with_unique_slug(instance, build_base, max_length, save, attempts=5):
     """Two writers can pick the same free slug; the unique index rejects the loser, which simply retries."""

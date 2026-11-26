@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load app_tags %}
 
 {% block extra_head %}<script src="https://cdn.ckeditor.com/ckeditor5/39.0.1/classic/ckeditor.js"></script>{% endblock %}
 
@@ -86,7 +87,7 @@
         {% for author in authors %}
         <li>
             {# Authors default to a file that is not in the storage; hide the broken-image icon instead of showing it. #}
-            <img class="admin-thumb admin-thumb--round" src="{{ author.image_url }}" alt="" onerror="this.style.visibility='hidden'">
+            <img class="admin-thumb admin-thumb--round" src="{{ author.image|sized:'avatar' }}" alt="" onerror="this.style.visibility='hidden'">
             <div class="admin-row-main">
                 <a class="admin-row-title" href="{% url 'author_detail' author.slug %}">{{ author.name_ua }}</a>
                 <span class="field-hint">{{ author.name_en }}</span>
