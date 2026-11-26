@@ -69,13 +69,34 @@
 </fieldset>
 
 <script>
+    // The upload view enforces CSRF; the built-in CKFinder adapter sends its own token, which Django does not accept.
+    function csrfUploadAdapter(editor) {
+        editor.plugins.get('FileRepository').createUploadAdapter = function (loader) {
+            return {
+                upload: function () {
+                    return loader.file.then(function (file) {
+                        var data = new FormData();
+                        data.append('upload', file);
+                        return fetch('/ckeditor/upload/', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}, body: data})
+                            .then(function (response) { return response.json().catch(function () { return {}; }); })
+                            .then(function (body) {
+                                if (!body.url) throw new Error((body.error && body.error.message) || 'Не вдалося завантажити зображення.');
+                                return {default: body.url};
+                            });
+                    });
+                },
+                abort: function () {}
+            };
+        };
+    }
+
     ClassicEditor
         .create(document.querySelector('#article_text'), {
+            extraPlugins: [csrfUploadAdapter],
             toolbar: [
                 'heading', '|', 'bold', 'italic', '|', 'link', 'imageUpload', 'mediaEmbed', '|',
                 'bulletedList', 'numberedList', 'blockQuote'
-            ],
-            ckfinder: {uploadUrl: '/ckeditor/upload/'}
+            ]
         })
         .catch(function (error) { console.error(error); });
 

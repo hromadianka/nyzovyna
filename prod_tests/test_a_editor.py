@@ -28,6 +28,18 @@ def publish_payload(author, **over):
     return data
 
 
+class EditorImageUploadTests(Base):
+    """/ckeditor/upload/ enforces CSRF, so the editor has to send the token; CKEditor's CKFinder adapter cannot."""
+
+    def test_editor_sends_the_csrf_token_with_image_uploads(self):
+        self.login()
+        html = self.get_ok('/publish').content.decode()
+        self.assertIn("fetch('/ckeditor/upload/'", html)
+        self.assertRegex(html, r"'X-CSRFToken': '[^']{10,}'")
+        self.assertIn('extraPlugins: [csrfUploadAdapter]', html)
+        self.assertNotIn('ckfinder', html)
+
+
 class EditorAuthTests(Base):
     def setUp(self):
         super().setUp()
