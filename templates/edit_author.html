@@ -21,7 +21,7 @@
 <h1>Редагувати інформацію про автора</h1>
 
 
-<form method="POST" action="{% url 'edit_author' author.id %}" enctype="multipart/form-data" class="form">
+<form method="POST" action="{% url 'edit_author' author.slug %}" enctype="multipart/form-data" class="form">
     {% csrf_token %}
     <input type="text" name="name_ua" placeholder="Ім'я українською" class="form" required value="{{author.name_ua}}" />
     <textarea name="description_ua" placeholder="Опис українською" class="form">{{author.description_ua}}</textarea>

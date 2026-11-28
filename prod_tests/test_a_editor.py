@@ -593,6 +593,15 @@ class CategoryAuthorAdminTests(Base):
         mk_author('a1')
         self.assertLess(self.client.post('/authors/a1/edit', {}).status_code, 500)
 
+    def test_edit_author_form_posts_to_its_own_page(self):
+        # The tests above post to a hand-written URL, so a stale form action went unnoticed and every save got a 404.
+        import re
+        mk_author('a1')
+        action = re.search(r'<form method="POST" action="([^"]+)"', self.client.get('/authors/a1/edit').content.decode())
+        response = self.client.post(action.group(1), {'name_ua': 'U', 'name_en': 'E', 'description_ua': 'x',
+                                                      'description_en': 'y', 'author_image': png('face.png')})
+        self.assertRedirects(response, '/authors/a1', fetch_redirect_response=False)
+
     def test_edit_author_image_upload(self):
         mk_author('a1')
         self.client.post('/authors/a1/edit', {'name_ua': 'U', 'name_en': 'E', 'description_ua': 'x',
