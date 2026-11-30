@@ -6,8 +6,7 @@ from django.db import migrations, models
 from django.db.migrations.operations.base import Operation
 
 TABLE = 'app_articleauthor'
-# column of the new table -> the column it points at, whose collation it has to share
-KEY_COLUMNS = (('id', 'app_article'), ('article_id', 'app_article'), ('author_id', 'app_author'))
+REFERENCED_TABLES = ('app_article', 'app_author')
 
 
 class DropFailedAttempt(Operation):
@@ -38,34 +37,32 @@ class DropFailedAttempt(Operation):
         return f'Drop an empty {TABLE} left by a failed attempt'
 
 
-class MatchKeyCollations(Operation):
+class CreateModelInReferencedCollation(migrations.CreateModel):
     """MySQL rejects a foreign key between columns with different collations (error 3780). The existing tables were
-    created under utf8mb4_0900_ai_ci, but TiDB creates a new table under its own default, utf8mb4_bin, and Django has
-    no way to give a UUID column a collation, so the new key columns are aligned with the columns they reference."""
-
-    reversible = True
-
-    def state_forwards(self, app_label, state):
-        pass
+    created under utf8mb4_0900_ai_ci, but TiDB creates a new table under its own default, utf8mb4_bin; TiDB also refuses
+    to change the collation of an indexed column afterwards (error 8200). Django cannot give a UUID column a collation,
+    so the table itself is created with the character set and collation of the tables its keys point at."""
 
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
         connection = schema_editor.connection
         if connection.vendor != 'mysql':
-            return
-        for column, referenced in KEY_COLUMNS:
+            return super().database_forwards(app_label, schema_editor, from_state, to_state)
+        found = set()
+        for table in REFERENCED_TABLES:
             with connection.cursor() as cursor:
                 cursor.execute(
                     'SELECT character_set_name, collation_name FROM information_schema.columns '
-                    "WHERE table_schema = DATABASE() AND table_name = %s AND column_name = 'id'", [referenced])
-                charset, collation = cursor.fetchone()
-            schema_editor.execute(
-                f'ALTER TABLE `{TABLE}` MODIFY `{column}` char(32) CHARACTER SET {charset} COLLATE {collation} NOT NULL')
-
-    def database_backwards(self, app_label, schema_editor, from_state, to_state):
-        pass
-
-    def describe(self):
-        return f'Align the key columns of {TABLE} with the columns they reference'
+                    "WHERE table_schema = DATABASE() AND table_name = %s AND column_name = 'id'", [table])
+                found.add(tuple(cursor.fetchone()))
+        if len(found) != 1:
+            raise RuntimeError(f'{" and ".join(REFERENCED_TABLES)} use different collations: {sorted(found)}')
+        [(charset, collation)] = found
+        template = schema_editor.sql_create_table
+        schema_editor.sql_create_table = f'{template} DEFAULT CHARSET={charset} COLLATE={collation}'
+        try:
+            super().database_forwards(app_label, schema_editor, from_state, to_state)
+        finally:
+            schema_editor.sql_create_table = template
 
 
 class Migration(migrations.Migration):
@@ -81,7 +78,7 @@ class Migration(migrations.Migration):
             name='author',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='app.author'),
         ),
-        migrations.CreateModel(
+        CreateModelInReferencedCollation(
             name='ArticleAuthor',
             fields=[
                 ('id', models.UUIDField(default=uuid.uuid4, primary_key=True, serialize=False)),
@@ -93,7 +90,6 @@ class Migration(migrations.Migration):
                 'ordering': ['order'],
             },
         ),
-        MatchKeyCollations(),
         migrations.AddField(
             model_name='article',
             name='authors',
