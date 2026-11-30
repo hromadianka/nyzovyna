@@ -11,15 +11,43 @@
         <input type="text" name="article_slug" id="article_slug" value="{{ article.slug|default:'' }}" />
         <span class="field-hint">{% if article %}Зміна слагу змінить посилання; старе продовжить працювати.{% else %}Заповнюється із заголовка, можна змінити вручну.{% endif %}</span>
     </label>
-    <label class="field">
-        <span class="field-label">Автор</span>
-        <select name="article_author" required>
-            <option value="" disabled {% if not article.author %}selected{% endif %}>Виберіть автора</option>
-            {% for new_author in authors %}
-            <option value="{{ new_author.id }}" {% if article.author == new_author %}selected{% endif %}>{{ new_author.name_ua }}</option>
+    <div class="field">
+        <span class="field-label">Автори</span>
+        <ol class="author-picker" id="author_picker">
+            {% for chosen in selected_authors %}
+            <li class="author-pick">
+                <div class="author-pick-row">
+                    <input type="hidden" name="article_author" value="{{ chosen.id }}">
+                    <span class="author-pick-name">{{ chosen.name_ua }}</span>
+                    <button type="button" class="link-button" data-move="-1" aria-label="Вище">↑</button>
+                    <button type="button" class="link-button" data-move="1" aria-label="Нижче">↓</button>
+                    <button type="button" class="link-button" data-remove aria-label="Прибрати">✕</button>
+                </div>
+            </li>
             {% endfor %}
-        </select>
-    </label>
+        </ol>
+        <div class="inline-form">
+            <select id="author_choice" aria-label="Автор">
+                <option value="" selected disabled>Виберіть автора</option>
+                {% for new_author in authors %}
+                <option value="{{ new_author.id }}">{{ new_author.name_ua }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" class="btn" id="author_add">Додати</button>
+        </div>
+        <span class="field-hint">Порядок у списку — порядок імен у підписі статті; перший автор головний.</span>
+        <template id="author_pick_template">
+            <li class="author-pick">
+                <div class="author-pick-row">
+                    <input type="hidden" name="article_author" value="">
+                    <span class="author-pick-name"></span>
+                    <button type="button" class="link-button" data-move="-1" aria-label="Вище">↑</button>
+                    <button type="button" class="link-button" data-move="1" aria-label="Нижче">↓</button>
+                    <button type="button" class="link-button" data-remove aria-label="Прибрати">✕</button>
+                </div>
+            </li>
+        </template>
+    </div>
 </fieldset>
 
 <div class="field">
@@ -70,6 +98,44 @@
 </fieldset>
 
 <script>
+    // Rows come from the server or from the <template>; a name only ever goes in through textContent, never as HTML.
+    (function () {
+        var picker = document.getElementById('author_picker');
+        var choice = document.getElementById('author_choice');
+        // A button, not the select's change event: arrow keys on a closed select fire change in some browsers.
+        document.getElementById('author_add').addEventListener('click', function () {
+            var option = choice.options[choice.selectedIndex];
+            var taken = Array.from(picker.querySelectorAll('input[name=article_author]'), function (input) { return input.value; });
+            if (option.value && taken.indexOf(option.value) === -1) {
+                var row = document.importNode(document.getElementById('author_pick_template').content, true).firstElementChild;
+                row.querySelector('input').value = option.value;
+                row.querySelector('.author-pick-name').textContent = option.textContent;
+                picker.appendChild(row);
+            }
+            choice.selectedIndex = 0;
+            choice.setCustomValidity('');
+        });
+        // The server refuses an article without authors and re-renders the form empty, losing the typed text.
+        picker.closest('form').addEventListener('submit', function (event) {
+            if (picker.querySelector('input[name=article_author]')) return;
+            event.preventDefault();
+            choice.setCustomValidity('Додайте хоча б одного автора.');
+            choice.reportValidity();
+        });
+        picker.addEventListener('click', function (event) {
+            var button = event.target.closest('button');
+            if (!button) return;
+            var row = button.closest('li');
+            if (button.hasAttribute('data-remove')) {
+                row.remove();
+            } else if (button.dataset.move === '-1' && row.previousElementSibling) {
+                picker.insertBefore(row, row.previousElementSibling);
+            } else if (button.dataset.move === '1' && row.nextElementSibling) {
+                picker.insertBefore(row.nextElementSibling, row);
+            }
+        });
+    })();
+
     // The upload view enforces CSRF; the built-in CKFinder adapter sends its own token, which Django does not accept.
     function csrfUploadAdapter(editor) {
         editor.plugins.get('FileRepository').createUploadAdapter = function (loader) {

@@ -990,6 +990,19 @@ h2 {
     align-self: center;
 }
 
+/* Co-authors sit side by side and wrap; the outer block keeps the spacing one author used to have. */
+.article-authors {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 15px 40px;
+    margin-bottom: 35px;
+}
+
+    .article-authors .article-author {
+        margin: 0;
+    }
+
 main {
     margin-top: 74px;
 }
@@ -1119,6 +1132,26 @@ main {
         display: inline-flex;
         align-items: center;
         gap: 6px;
+    }
+
+/* The <li> stays a list item so the browser numbers the byline order; the row layout sits on the block inside it. */
+.author-picker {
+    margin: 0 0 8px;
+    padding-left: 22px;
+}
+
+    .author-pick {
+        padding: 2px 0;
+    }
+
+    .author-pick-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .author-pick-name {
+        flex-grow: 1;
     }
 
 .cover-field {

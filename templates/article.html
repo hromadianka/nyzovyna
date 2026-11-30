@@ -63,28 +63,32 @@
                 <meta itemprop="datePublished" content="{{ article.publish_at|date:'c' }}">
                 <meta itemprop="inLanguage" content="{{ html_lang }}">
                 <meta itemprop="image" content="{{ meta.og_image }}">
-                {% if article.author %}<meta itemprop="author" content="{% if current_language == 'en' %}{{ article.author.name_en }}{% else %}{{ article.author.name_ua }}{% endif %}">{% endif %}
+                {% for author in article.ordered_authors %}<meta itemprop="author" content="{% if current_language == 'en' %}{{ author.name_en }}{% else %}{{ author.name_ua }}{% endif %}">{% endfor %}
                 <h1 itemprop="headline">{{ article.name }}</h1>
                 <div class="article-body">{{ article.text|sanitize_html }}</div>
             </div>
 
-            {% if article.author %}
+            {% if article.ordered_authors %}
+            <div class="article-authors">
+            {% for author in article.ordered_authors %}
             <div class="article-author">
-                {% if article.author.image %}
-                <div class="author-img-overlay" style="background: url('{{ article.author.image|sized:'avatar' }}') no-repeat; background-size: cover; background-position: center">
+                {% if author.image %}
+                <div class="author-img-overlay" style="background: url('{{ author.image|sized:'avatar' }}') no-repeat; background-size: cover; background-position: center">
                 </div>
                 {% endif %}
                 {% if current_language == "en" %}
                 <div>
-                    <h2><a style="text-decoration: none; line-height: 100%" href="{% url 'author_detail' article.author.slug %}">{{ article.author.name_en }}</a></h2>
-                    <p style="font-size: 12px; opacity: 50%; margin: 0; line-height: 100%">{{ article.author.description_en|linebreaks|striptags|truncatechars:30 }}</p>
+                    <h2><a style="text-decoration: none; line-height: 100%" href="{% url 'author_detail' author.slug %}">{{ author.name_en }}</a></h2>
+                    <p style="font-size: 12px; opacity: 50%; margin: 0; line-height: 100%">{{ author.description_en|linebreaks|striptags|truncatechars:30 }}</p>
                 </div>
                 {% else %}
                 <div>
-                    <h2><a style="text-decoration: none; line-height: 100%" href="{% url 'author_detail' article.author.slug %}">{{ article.author.name_ua }}</a></h2>
-                    <p style="font-size: 12px; opacity: 50%; margin: 0; line-height: 100%">{{ article.author.description_ua|linebreaks|striptags|truncatechars:30 }}</p>
+                    <h2><a style="text-decoration: none; line-height: 100%" href="{% url 'author_detail' author.slug %}">{{ author.name_ua }}</a></h2>
+                    <p style="font-size: 12px; opacity: 50%; margin: 0; line-height: 100%">{{ author.description_ua|linebreaks|striptags|truncatechars:30 }}</p>
                 </div>
                 {% endif %}
+            </div>
+            {% endfor %}
             </div>
             {% endif %}
 
