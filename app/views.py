@@ -24,7 +24,7 @@ from django.views.decorators.http import require_POST, require_http_methods, req
 
 from .forms import CommentCaptchaForm
 from .menu_cache import invalidate_menu_cache
-from .models import AboutUsText, Article, ArticleSlugHistory, Author, Category, Comment, category_ancestors
+from .models import AboutUsText, Article, ArticleAuthor, ArticleSlugHistory, Author, Category, Comment, category_ancestors
 from .permissions import editor_required, is_editor
 from .ratelimit import client_id, hit
 from .sanitize import sanitize_html
@@ -45,6 +45,7 @@ MAX_COMMENTS_ON_PAGE = 300
 MAX_COMMENT_LENGTH = 5000
 MAX_SEARCH_LENGTH = 100
 MAX_ORDER_ITEMS = 1000
+MAX_ARTICLE_AUTHORS = 10
 INT32_MAX = 2 ** 31 - 1
 BOT_MARKERS = ('bot', 'crawl', 'spider', 'slurp', 'curl', 'wget', 'python-requests', 'httpclient', 'headless')
 
@@ -189,7 +190,7 @@ def article_by_id(request, id):
 @require_safe
 def article_detail(request, slug):
     try:
-        article = get_object_or_404(Article.objects.select_related('author').defer('search_text'), slug=slug)
+        article = get_object_or_404(Article.objects.with_authors().defer('search_text'), slug=slug)
         if article.slug != slug:
             return redirect('article', slug=article.slug, permanent=True)
     except Http404:
@@ -279,7 +280,11 @@ def author_detail(request, slug):
     author = get_object_or_404(Author, slug=slug)
     if author.slug != slug:
         return redirect('author_detail', slug=author.slug, permanent=True)
-    articles = Article.objects.public().card().filter(author=author).order_by('-publish_at', '-created_at')
+    # Subqueries, not joins: an article with several authors must come back once. The second branch covers an
+    # article saved by the previous release during the rollout, which has the old field only.
+    linked = ArticleAuthor.objects.filter(author=author).values('article_id')
+    legacy = Q(author=author) & ~Q(pk__in=ArticleAuthor.objects.values('article_id'))
+    articles = Article.objects.public().card().filter(Q(pk__in=linked) | legacy).order_by('-publish_at', '-created_at')
     page = paginate(request, articles)
     english = get_language() == 'en'
     return render(request, 'author_detail.html', {
@@ -357,14 +362,22 @@ def parse_article_form(request):
     name = clean_text(request, 'article_name', 1000)
     text = request.POST.get('article_text')
     language = request.POST.get('language')
-    author_id = parse_uuid(request.POST.get('article_author'))
+    # The field repeats once per author, in the byline order the editor arranged.
+    author_ids = list(dict.fromkeys(parse_uuid(value) for value in request.POST.getlist('article_author')))
     if name is None or not (text or '').strip():
         return None, 'Заповніть назву і текст статті.'
     if language not in ('ua', 'en'):
         return None, 'Невідома мова.'
-    author = Author.objects.filter(pk=author_id).first() if author_id else None
-    if author is None:
+    if None in author_ids:
+        return None, 'Невірний автор.'
+    if len(author_ids) > MAX_ARTICLE_AUTHORS:
+        return None, f'Не більше {MAX_ARTICLE_AUTHORS} авторів.'
+    if not author_ids:
+        return None, 'Додайте хоча б одного автора.'
+    found = Author.objects.in_bulk(author_ids)
+    if len(found) != len(author_ids):
         return None, 'Автор не знайдений.'
+    authors = [found[author_id] for author_id in author_ids]
 
     category_ids = [parse_uuid(value) for value in request.POST.getlist('categories')]
     if None in category_ids:
@@ -387,7 +400,7 @@ def parse_article_form(request):
             return None, error
 
     return {
-        'name': name, 'text': sanitize_html(text), 'language': language, 'author': author,
+        'name': name, 'text': sanitize_html(text), 'language': language, 'authors': authors,
         'categories': categories, 'is_published': is_published, 'publish_at': publish_at, 'image': image,
         'publish_now': not scheduled,
         'slug': (request.POST.get('article_slug') or '').strip(),
@@ -417,11 +430,11 @@ def publish(request):
     if error:
         return form_error(request, 'editor-cabinet.html', context, error)
 
-    if is_repeat(request, 'article', values['name'], values['language'], values['author'].pk, values['text']):
+    if is_repeat(request, 'article', values['name'], values['language'], ','.join(str(a.pk) for a in values['authors']), values['text']):
         return redirect('editor_cabinet')
 
     article = Article(
-        name=values['name'], text=values['text'], language=values['language'], author=values['author'],
+        name=values['name'], text=values['text'], language=values['language'],
         publish_at=values['publish_at'], is_published=values['is_published'],
     )
     if values['slug']:
@@ -432,6 +445,7 @@ def publish(request):
         with transaction.atomic():
             article.save()
             article.categories.add(*values['categories'])
+            article.set_authors(values['authors'])
     except STORAGE_ERRORS:
         return storage_error(request, 'editor-cabinet.html', context)
     return redirect('article', slug=article.slug)
@@ -480,10 +494,11 @@ def delete_category(request, slug):
 
 @editor_required
 def edit_article(request, slug):
-    article = get_object_or_404(Article, slug=slug)
+    article = get_object_or_404(Article.objects.with_authors(), slug=slug)
     context = {
         'article': article, 'authors': Author.objects.all(), 'categories': Category.objects.all(),
         'selected_category_ids': set(article.categories.values_list('id', flat=True)),
+        'selected_authors': article.ordered_authors,
     }
     if request.method != 'POST':
         return render(request, 'edit_article.html', context)
@@ -493,11 +508,10 @@ def edit_article(request, slug):
         return form_error(request, 'edit_article.html', context, error)
 
     article.name, article.text, article.language = values['name'], values['text'], values['language']
-    article.author = values['author']
     still_live = article.is_published and article.publish_at <= now()
     if not (values['publish_now'] and still_live):
         article.is_published, article.publish_at = values['is_published'], values['publish_at']
-    fields = ['name', 'text', 'language', 'author', 'is_published', 'publish_at', 'slug']
+    fields = ['name', 'text', 'language', 'is_published', 'publish_at', 'slug']
     if values['image']:
         article.image = values['image']
         fields.append('image')
@@ -506,6 +520,7 @@ def edit_article(request, slug):
         with transaction.atomic():
             article.save(update_fields=fields)
             article.categories.set(values['categories'])
+            article.set_authors(values['authors'])
     except STORAGE_ERRORS:
         return storage_error(request, 'edit_article.html', context)
     return redirect('article', slug=article.slug)

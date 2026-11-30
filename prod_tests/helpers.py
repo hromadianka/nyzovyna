@@ -54,12 +54,14 @@ def mk_author(slug='author-1', **kw):
 
 
 def mk_article(slug='a-1', name=None, cats=(), published=True, language='ua', author=None,
-               publish_at=None, views=0, text='<p>body</p>', **kw):
+               publish_at=None, views=0, text='<p>body</p>', authors=(), **kw):
     article = Article.objects.create(
-        slug=slug, name=name or f'Title {slug}', text=text, language=language, author=author,
+        slug=slug, name=name or f'Title {slug}', text=text, language=language,
         is_published=published, publish_at=publish_at or now(), views=views, **kw)
     if cats:
         article.categories.add(*cats)
+    if author is not None or authors:
+        article.set_authors([author] if author is not None else list(authors))
     return article
 
 

@@ -171,10 +171,17 @@ class ArticleQuerySet(models.QuerySet):
         """
         return self.defer('text', 'search_text').annotate(excerpt_src=Substr('search_text', 1, EXCERPT_CHARS))
 
+    def with_authors(self):
+        """One extra query for the byline however many authors an article has."""
+        links = ArticleAuthor.objects.select_related('author').order_by('order')
+        return self.prefetch_related(models.Prefetch('author_links', queryset=links))
+
 
 class Article(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    author = models.ForeignKey(Author, on_delete=models.SET_NULL, null=True, blank=True, related_name='articles')
+    # Superseded by `authors`; still written with the first author so a rollback to the previous release keeps bylines.
+    author = models.ForeignKey(Author, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    authors = models.ManyToManyField(Author, through='ArticleAuthor', related_name='articles')
     name = models.TextField()
     #slug = models.SlugField(max_length=200, blank=True, null=True)
     slug = models.SlugField(max_length=200, unique=True, blank=True, null=True)
@@ -214,6 +221,24 @@ class Article(models.Model):
     def image_url(self):
         return safe_image_url(self.image)
 
+    def set_authors(self, authors):
+        """The byline order is the editor's, so links are rewritten in the given order rather than diffed."""
+        with transaction.atomic():
+            ArticleAuthor.objects.filter(article=self).delete()
+            ArticleAuthor.objects.bulk_create(
+                ArticleAuthor(article=self, author=author, order=position) for position, author in enumerate(authors))
+            first = authors[0] if authors else None
+            Article.objects.filter(pk=self.pk).update(author=first)
+            self.author = first
+
+    @property
+    def ordered_authors(self):
+        authors = [link.author for link in self.author_links.all()]
+        # An article saved by the previous release during the rollout has the old field only.
+        if not authors and self.author_id:
+            return [self.author]
+        return authors
+
     @property
     def excerpt(self):
         """Text for a card: the short plain-text start when loaded with card(), otherwise the full text."""
@@ -225,6 +250,19 @@ class Article(models.Model):
 
     def __str__(self):
         return self.name
+
+class ArticleAuthor(models.Model):
+    """An author of an article; `order` is the byline position the editor chose, 0 first."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name='author_links')
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='article_links')
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order']
+        constraints = [models.UniqueConstraint(fields=['article', 'author'], name='art_author_unique')]
+        indexes = [models.Index(fields=['article', 'order'], name='art_author_order')]
+
 
 class ArticleSlugHistory(models.Model):
     """Former slugs of an article, so links to the old URL keep working after the slug is edited."""
