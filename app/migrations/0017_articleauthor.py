@@ -3,6 +3,69 @@
 import django.db.models.deletion
 import uuid
 from django.db import migrations, models
+from django.db.migrations.operations.base import Operation
+
+TABLE = 'app_articleauthor'
+# column of the new table -> the column it points at, whose collation it has to share
+KEY_COLUMNS = (('id', 'app_article'), ('article_id', 'app_article'), ('author_id', 'app_author'))
+
+
+class DropFailedAttempt(Operation):
+    """MySQL cannot roll a failed migration back, so an earlier attempt that stopped at the foreign keys leaves an empty
+    table behind and a retry would stop on "table exists". An empty leftover is dropped; one with rows never is."""
+
+    reversible = True
+
+    def state_forwards(self, app_label, state):
+        pass
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        connection = schema_editor.connection
+        if connection.vendor != 'mysql':
+            return
+        with connection.cursor() as cursor:
+            if TABLE not in connection.introspection.table_names(cursor):
+                return
+            cursor.execute(f'SELECT COUNT(*) FROM `{TABLE}`')
+            if cursor.fetchone()[0]:
+                raise RuntimeError(f'{TABLE} already holds rows; it is not the leftover of a failed migration.')
+        schema_editor.execute(f'DROP TABLE `{TABLE}`')
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        pass
+
+    def describe(self):
+        return f'Drop an empty {TABLE} left by a failed attempt'
+
+
+class MatchKeyCollations(Operation):
+    """MySQL rejects a foreign key between columns with different collations (error 3780). The existing tables were
+    created under utf8mb4_0900_ai_ci, but TiDB creates a new table under its own default, utf8mb4_bin, and Django has
+    no way to give a UUID column a collation, so the new key columns are aligned with the columns they reference."""
+
+    reversible = True
+
+    def state_forwards(self, app_label, state):
+        pass
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        connection = schema_editor.connection
+        if connection.vendor != 'mysql':
+            return
+        for column, referenced in KEY_COLUMNS:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'SELECT character_set_name, collation_name FROM information_schema.columns '
+                    "WHERE table_schema = DATABASE() AND table_name = %s AND column_name = 'id'", [referenced])
+                charset, collation = cursor.fetchone()
+            schema_editor.execute(
+                f'ALTER TABLE `{TABLE}` MODIFY `{column}` char(32) CHARACTER SET {charset} COLLATE {collation} NOT NULL')
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        pass
+
+    def describe(self):
+        return f'Align the key columns of {TABLE} with the columns they reference'
 
 
 class Migration(migrations.Migration):
@@ -12,6 +75,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        DropFailedAttempt(),
         migrations.AlterField(
             model_name='article',
             name='author',
@@ -29,6 +93,7 @@ class Migration(migrations.Migration):
                 'ordering': ['order'],
             },
         ),
+        MatchKeyCollations(),
         migrations.AddField(
             model_name='article',
             name='authors',

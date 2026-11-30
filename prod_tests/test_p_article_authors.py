@@ -232,3 +232,104 @@ class LegacyAuthorFallbackTests(Base):
         article = mk_article('x', authors=[first])
         Article.objects.filter(pk=article.pk).update(author=second)
         self.assertEqual(names(article), ['a1'])
+
+
+class FakeCursor:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sql, self.params = sql, tuple(params or ())
+
+    def fetchone(self):
+        if self.sql.lstrip().upper().startswith('SELECT COUNT'):
+            return (self.connection.rows,)
+        return self.connection.columns.get(self.params)
+
+
+class FakeIntrospection:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def table_names(self, cursor=None):
+        return list(self.connection.tables)
+
+
+class FakeConnection:
+    """The few things the migration asks of a database connection."""
+
+    def __init__(self, vendor='mysql', columns=None, tables=(), rows=0):
+        self.vendor, self.columns, self.tables, self.rows = vendor, columns or {}, tables, rows
+        self.introspection = FakeIntrospection(self)
+
+    def cursor(self):
+        return FakeCursor(self)
+
+
+class FakeSchemaEditor:
+    def __init__(self, connection):
+        self.connection, self.sql = connection, []
+
+    def execute(self, sql, params=()):
+        self.sql.append(sql)
+
+
+class KeyCollationMigrationTests(Base):
+    """MySQL refuses a foreign key between columns with different collations (error 3780). The existing tables were
+    created under utf8mb4_0900_ai_ci, but TiDB creates a new table under its own default, utf8mb4_bin."""
+
+    def module(self):
+        from importlib import import_module
+        return import_module('app.migrations.0017_articleauthor')
+
+    def run_operation(self, name, connection):
+        editor = FakeSchemaEditor(connection)
+        getattr(self.module(), name)().database_forwards('app', editor, None, None)
+        return editor.sql
+
+    def test_key_columns_take_the_collation_of_the_columns_they_reference(self):
+        connection = FakeConnection(columns={
+            ('app_article',): ('utf8mb4', 'utf8mb4_0900_ai_ci'),
+            ('app_author',): ('utf8mb4', 'utf8mb4_unicode_ci'),
+        })
+        sql = self.run_operation('MatchKeyCollations', connection)
+        by_column = {column: statement for column in ('`id`', '`article_id`', '`author_id`')
+                     for statement in sql if f'MODIFY {column} ' in statement}
+        self.assertEqual(len(by_column), 3, sql)
+        self.assertIn('utf8mb4_0900_ai_ci', by_column['`article_id`'])
+        self.assertIn('utf8mb4_unicode_ci', by_column['`author_id`'])
+        # MySQL wants the character set and collation right after the type, and NOT NULL last.
+        self.assertTrue(all(re.search(r'MODIFY `\w+` char\(32\) CHARACTER SET \w+ COLLATE \w+ NOT NULL$', statement)
+                            for statement in sql), sql)
+
+    def test_other_databases_are_left_alone(self):
+        for operation in ('MatchKeyCollations', 'DropFailedAttempt'):
+            with self.subTest(operation=operation):
+                self.assertEqual(self.run_operation(operation, FakeConnection(vendor='sqlite', tables=['app_articleauthor'])), [])
+
+    def test_an_empty_table_left_by_the_failed_attempt_is_dropped(self):
+        sql = self.run_operation('DropFailedAttempt', FakeConnection(tables=['app_articleauthor'], rows=0))
+        self.assertEqual(sql, ['DROP TABLE `app_articleauthor`'])
+
+    def test_a_table_with_rows_is_never_dropped(self):
+        connection = FakeConnection(tables=['app_articleauthor'], rows=3)
+        with self.assertRaises(RuntimeError):
+            self.run_operation('DropFailedAttempt', connection)
+
+    def test_nothing_to_drop_when_the_table_is_not_there(self):
+        self.assertEqual(self.run_operation('DropFailedAttempt', FakeConnection(tables=['app_article'])), [])
+
+    def test_collations_are_matched_right_after_the_table_is_created(self):
+        # The foreign keys are added at the end of the migration, and the indexes right after creation: the columns have
+        # to be fixed in between.
+        names = [type(op).__name__ for op in self.module().Migration.operations]
+        self.assertEqual(names[0], 'DropFailedAttempt')
+        self.assertEqual(names[names.index('CreateModel') + 1], 'MatchKeyCollations')
+        self.assertLess(names.index('MatchKeyCollations'), names.index('AddIndex'))
+        self.assertLess(names.index('MatchKeyCollations'), names.index('AddConstraint'))
