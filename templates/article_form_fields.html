@@ -163,12 +163,11 @@
         };
     }
 
-    ClassicEditor
-        .create(document.querySelector('#article_text'), {
-            extraPlugins: [csrfUploadAdapter],
+    createEditor(document.querySelector('#article_text'), {
+            extraPlugins: [csrfUploadAdapter, Footnote],
             toolbar: [
                 'heading', '|', 'bold', 'italic', '|', 'link', 'imageUpload', 'mediaEmbed', '|',
-                'bulletedList', 'numberedList', 'blockQuote'
+                'bulletedList', 'numberedList', 'blockQuote', '|', 'footnote'
             ]
         })
         .catch(function (error) { console.error(error); });

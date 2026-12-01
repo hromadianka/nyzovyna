@@ -165,3 +165,6 @@ msgstr "Download"
 
 msgid "Анотація"
 msgstr "Annotation"
+
+msgid "Примітка"
+msgstr "Note"

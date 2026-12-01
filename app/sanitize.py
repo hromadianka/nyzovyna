@@ -20,6 +20,8 @@ ALLOWED_ATTRS = {
     'td': {'colspan', 'rowspan'},
     'th': {'colspan', 'rowspan'},
     'ol': {'start'},
+    # The text of a footnote lives in the marker itself; app.footnotes turns it into the visible note.
+    'sup': {'data-note'},
 }
 GLOBAL_ATTRS = {'class', 'style'}
 URL_ATTRS = {'href', 'src', 'poster', 'url'}

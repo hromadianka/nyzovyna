@@ -65,7 +65,17 @@
                 <meta itemprop="image" content="{{ meta.og_image }}">
                 {% for author in article.ordered_authors %}<meta itemprop="author" content="{% if current_language == 'en' %}{{ author.name_en }}{% else %}{{ author.name_ua }}{% endif %}">{% endfor %}
                 <h1 itemprop="headline">{{ article.name }}</h1>
-                <div class="article-body">{{ article.text|sanitize_html }}</div>
+                <div class="article-body" id="article_body">{{ article.text|article_body }}</div>
+                <script>
+                    // The server renders the notes hidden; each marker opens and closes its own.
+                    document.getElementById('article_body').addEventListener('click', function (event) {
+                        var marker = event.target.closest('.footnote-ref');
+                        if (!marker) return;
+                        var note = document.getElementById(marker.getAttribute('aria-controls'));
+                        note.hidden = !note.hidden;
+                        marker.setAttribute('aria-expanded', String(!note.hidden));
+                    });
+                </script>
             </div>
 
             {% if article.ordered_authors %}

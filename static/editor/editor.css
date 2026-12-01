@@ -1,0 +1,61 @@
+/* Our styles on top of the CKEditor 5 build. The selectors start with `.ck.` because the editor's own reset
+   (.ck-reset_all :not(...)) is as specific as two classes and would otherwise clear width, padding and margins. */
+
+/* CKEditor 5 v49 pads the editing area 1em all round and gives the text its own font. The classic build used
+   before had side padding only, a gap above the first and below the last block, and the font of the site; keep that
+   look. The values are written out: the spacing variables of the old build were renamed and no longer exist. */
+.ck.ck-editor__editable_inline {
+    --ck-editor-editable-padding: 0 0.6em;
+    font-family: inherit;
+    line-height: inherit;
+}
+
+.ck.ck-editor__editable_inline > :first-child {
+    margin-top: 0.9em;
+}
+
+.ck.ck-editor__editable_inline > :last-child {
+    margin-bottom: 0.9em;
+}
+
+/* Footnote markers are drawn by style.css, as on the site (.footnote-ref). Their number is not stored: the editor
+   counts them here and the site numbers them on the server, so both show the same order. */
+.ck.ck-editor__editable {
+    counter-reset: footnote;
+}
+
+.ck-content sup.footnote {
+    counter-increment: footnote;
+}
+
+.ck-content sup.footnote::before {
+    content: counter(footnote);
+}
+
+/* The footnote form: the text field and, under it, two equal buttons spanning the same width. */
+.ck.ck-footnote-form {
+    width: 300px;
+    padding: var(--ck-spacing-padding);
+}
+
+/* The editor gives an input a fixed default width, narrower than the form; stretch it to the buttons below. */
+.ck.ck-footnote-form .ck-textarea {
+    width: 100%;
+}
+
+.ck.ck-footnote-form__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--ck-spacing-gap);
+    margin-top: var(--ck-spacing-gap);
+}
+
+.ck.ck-footnote-form__actions .ck-button {
+    justify-content: center;
+    margin: 0;
+}
+
+/* Without a border the cancel button is only text, and the row looks lopsided next to the filled save button. */
+.ck.ck-footnote-form__actions .ck-button:not(.ck-button-action) {
+    border-color: var(--ck-color-base-border);
+}

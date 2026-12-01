@@ -81,7 +81,7 @@
         bookFileRows += 1;
         rows.appendChild(row);
     }
-    ClassicEditor.create(document.querySelector('#book_annotation'), {
+    createEditor(document.querySelector('#book_annotation'), {
         toolbar: ['heading', '|', 'bold', 'italic', '|', 'link', '|', 'bulletedList', 'numberedList', 'blockQuote']
     }).catch(function (error) { console.error(error); });
 </script>

@@ -49,7 +49,7 @@
 | Cloudinary | `DEFAULT_FILE_STORAGE`; `.url` у каждой карточки | `.url` строится локально (без сети), но загрузка при publish/edit — сетевой вызов, без таймаута/обработки |
 | reCAPTCHA | `CommentCaptchaForm`, siteverify на каждый корневой комментарий | синхронный HTTP внутри запроса; недоступность → форма невалидна, комментарий молча теряется (redirect без ошибки) |
 | CDN fonts.cdnfonts.com | base.html `<link>` | шрифт не грузится (render-blocking CSS) |
-| CDN cdn.ckeditor.com (CKEditor 5 39.0.1) | base.html `<script>` на КАЖДОЙ странице | блокирует рендер; на публичных страницах не используется нигде (grep `ClassicEditor` — проверить в Фазе 2) |
+| CKEditor 5 49.1.0, своя статика (`static/vendor/ckeditor5/`, с 2026-12-01; раньше CDN cdn.ckeditor.com 39.0.1) | `ckeditor_head.html`, только страницы кабинета | внешней зависимости нет; файлы должны попасть в манифест WhiteNoise (см. строку ниже) |
 | ajax.googleapis.com jQuery | `CKEDITOR_JQUERY_URL` | редактор админки |
 | WhiteNoise манифест | `CompressedManifestStaticFilesStorage` | отсутствующий в манифесте файл → `ValueError` на рендер шаблона → 500 |
 

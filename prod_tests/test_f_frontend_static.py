@@ -56,13 +56,32 @@ class ScriptTargetTests(Base):
         self.assertIn('function toggleReplyForm', html + (BASE_DIR / 'static' / 'style.css').read_text(encoding='utf-8'))
 
 
-    def test_ckeditor_cdn_script_is_loaded_only_where_used(self):
-        for name in sorted(TEMPLATES_DIR.glob('*.html')):
-            text = name.read_text(encoding='utf-8-sig')
-            if 'ClassicEditor' in text:
-                continue
+    def test_editor_is_served_from_the_site_and_loaded_only_where_used(self):
+        # The GPL licence key is not accepted for the vendor's CDN, so no template may point there.
+        for path in sorted(TEMPLATES_DIR.glob('*.html')):
+            text = path.read_text(encoding='utf-8-sig')
+            with self.subTest(template=path.name):
+                self.assertNotIn('cdn.ckeditor.com', text)
         base = (TEMPLATES_DIR / 'base.html').read_text(encoding='utf-8')
-        self.assertNotIn('cdn.ckeditor.com', base)
+        self.assertNotIn('ckeditor_head.html', base)
+        for name in ('edit_article', 'editor-cabinet', 'book_edit', 'books_cabinet'):
+            with self.subTest(page=name):
+                self.assertIn("{% include 'ckeditor_head.html' %}",
+                              (TEMPLATES_DIR / f'{name}.html').read_text(encoding='utf-8-sig'))
+
+    def test_editor_files_exist_in_static(self):
+        head = (TEMPLATES_DIR / 'ckeditor_head.html').read_text(encoding='utf-8')
+        for path in re.findall(r"\{% static '([^']+)' %\}", head):
+            with self.subTest(file=path):
+                self.assertTrue((BASE_DIR / 'static' / path).is_file())
+
+    def test_vendored_editor_files_do_not_point_at_source_maps(self):
+        # The .map files are not shipped, and the manifest storage used in production fails collectstatic on a
+        # sourceMappingURL whose target is missing; strip that comment when the vendored build is updated.
+        for path in sorted((BASE_DIR / 'static' / 'vendor').rglob('*')):
+            if path.suffix in ('.js', '.css'):
+                with self.subTest(file=path.name):
+                    self.assertNotIn('sourceMappingURL', path.read_text(encoding='utf-8'))
 
     def test_templates_use_https_for_external_resources(self):
         for path in sorted(TEMPLATES_DIR.glob('*.html')):

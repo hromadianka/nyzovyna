@@ -36,7 +36,7 @@ class EditorImageUploadTests(Base):
         html = self.get_ok('/publish').content.decode()
         self.assertIn("fetch('/ckeditor/upload/'", html)
         self.assertRegex(html, r"'X-CSRFToken': '[^']{10,}'")
-        self.assertIn('extraPlugins: [csrfUploadAdapter]', html)
+        self.assertIn('extraPlugins: [csrfUploadAdapter, Footnote]', html)
         self.assertNotIn('ckfinder', html)
 
     def test_uploaded_image_reaches_the_storage_whole(self):
